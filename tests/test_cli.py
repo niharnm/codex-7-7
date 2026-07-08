@@ -12,6 +12,22 @@ class CliTests(unittest.TestCase):
 
         self.assertEqual(code, 0)
 
+    def test_natural_command_dry_run_smoke(self):
+        with redirect_stdout(StringIO()):
+            code = main(
+                [
+                    "--mode",
+                    "dry-run",
+                    "--natural-command",
+                    "wave",
+                    "--allow-offline-natural-command",
+                    "--natural-command-pause",
+                    "0",
+                ]
+            )
+
+        self.assertEqual(code, 0)
+
 
 if __name__ == "__main__":
     unittest.main()

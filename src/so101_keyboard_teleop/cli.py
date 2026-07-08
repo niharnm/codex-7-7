@@ -7,6 +7,12 @@ import time
 from pathlib import Path
 from typing import Optional, Sequence
 
+from .bright_data_planner import (
+    NaturalCommandPlan,
+    NaturalMotionPlanner,
+    PlannedCommand,
+    SearchResult,
+)
 from .config import apply_cli_overrides, load_config
 from .controller import TeleopController
 from .dryrun_adapter import DryRunSO101Adapter
@@ -36,6 +42,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         )
         validate_mode(args.mode, config, args.yes_i_know_this_moves_hardware)
         keymap = KeyMap.from_config(config)
+        if args.natural_command and (
+            args.scripted_test or args.tiny_motion_test or args.status_once
+        ):
+            raise ValueError("--natural-command cannot be combined with test or status-only modes")
         if args.scripted_test:
             if args.mode != "dry-run":
                 raise ValueError("--scripted-test is dry-run only; use --tiny-motion-test for explicit real movement")
@@ -53,6 +63,19 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             robot = build_adapter(args.mode, config, args.debug)
             run_hardware_check(robot)
             return 0
+        if args.natural_command:
+            robot = build_adapter(args.mode, config, args.debug)
+            recorder = TeleopRecorder(args.log_file, enabled=bool(args.log_file))
+            return run_natural_command(
+                config=config,
+                robot=robot,
+                keymap=keymap,
+                phrase=args.natural_command,
+                recorder=recorder,
+                mode=args.mode,
+                allow_offline=args.allow_offline_natural_command,
+                pause_override=args.natural_command_pause,
+            )
         robot = build_adapter(args.mode, config, args.debug)
         recorder = TeleopRecorder(args.log_file)
         controller = TeleopController(config, robot, keymap, recorder=recorder, mode=args.mode)
@@ -108,8 +131,33 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Explicit real-hardware test: move one joint a tiny amount and return.",
     )
-    parser.add_argument("--tiny-motion-joint", "--joint", default="wrist_roll", help="Joint for --tiny-motion-test.")
-    parser.add_argument("--tiny-motion-degrees", "--degrees", type=float, default=2.0, help="Max 2 degrees by default.")
+    parser.add_argument(
+        "--tiny-motion-joint",
+        "--joint",
+        default="wrist_roll",
+        help="Joint for --tiny-motion-test.",
+    )
+    parser.add_argument(
+        "--tiny-motion-degrees",
+        "--degrees",
+        type=float,
+        default=2.0,
+        help="Max 2 degrees by default.",
+    )
+    parser.add_argument(
+        "--natural-command",
+        help="Use Bright Data SERP context to map a phrase like 'wave' to safe simple commands and execute it.",
+    )
+    parser.add_argument(
+        "--allow-offline-natural-command",
+        action="store_true",
+        help="Allow built-in gesture matching when Bright Data credentials are not configured.",
+    )
+    parser.add_argument(
+        "--natural-command-pause",
+        type=float,
+        help="Override the pause after each generated simple command, in seconds.",
+    )
     return parser
 
 
@@ -237,6 +285,77 @@ def run_scripted_test(
         return 0
     finally:
         controller.shutdown()
+
+
+def run_natural_command(
+    config: TeleopConfig,
+    robot: RobotArmInterface,
+    keymap: KeyMap,
+    phrase: str,
+    recorder: TeleopRecorder,
+    mode: str,
+    allow_offline: bool,
+    pause_override: Optional[float],
+) -> int:
+    if pause_override is not None and pause_override < 0:
+        raise ValueError("--natural-command-pause must be non-negative")
+    planner = NaturalMotionPlanner.from_env(config, allow_offline=allow_offline)
+    plan = planner.plan(phrase)
+    print_natural_plan(plan)
+    controller = TeleopController(config, robot, keymap, recorder=recorder, mode=mode)
+    if mode == "real":
+        print_real_preflight(config)
+    controller.connect()
+    try:
+        execute_planned_commands(controller, plan.commands, pause_override=pause_override)
+        print(f"natural command complete: {controller.state.last_command}")
+        print(f"safety: {controller.state.safety_status}")
+        for joint, target in controller.state.targets.items():
+            print(f"{joint}: {target:.3f}")
+        return 0
+    finally:
+        controller.shutdown()
+
+
+def execute_planned_commands(
+    controller: TeleopController,
+    commands: Sequence[PlannedCommand],
+    pause_override: Optional[float] = None,
+) -> None:
+    interval = 1.0 / controller.config.control.hz
+    for command in commands:
+        if controller.state.emergency_stop or controller.state.communication_fault:
+            break
+        controller.handle_key(_decode_script_key(command.key))
+        pause_sec = pause_override if pause_override is not None else command.pause_sec
+        deadline = time.monotonic() + max(0.0, pause_sec)
+        while controller.state.running and time.monotonic() < deadline:
+            controller.tick()
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            time.sleep(min(interval, remaining))
+    controller.tick()
+
+
+def print_natural_plan(plan: NaturalCommandPlan) -> None:
+    source_label = "Bright Data" if plan.used_bright_data else "offline matcher"
+    print(f"Natural command plan from {source_label}")
+    print(f"- Request: {plan.user_request}")
+    print(f"- Matched motion: {plan.matched_motion}")
+    print(f"- Rationale: {plan.rationale}")
+    print(f"- Simple commands: {', '.join(plan.key_names)}")
+    if plan.sources:
+        print("- Bright Data sources:")
+        for source in plan.sources[:3]:
+            print(f"  {_format_source(source)}")
+
+
+def _format_source(source: SearchResult) -> str:
+    title = source.title or source.description or "Untitled result"
+    if source.url:
+        return f"{title} ({source.url})"
+    return title
 
 
 def run_tiny_motion_test(
