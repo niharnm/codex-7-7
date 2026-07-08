@@ -19,6 +19,7 @@ This is a demo-ready control surface for quickly proving that a laptop can comma
 - Adjustable step size and speed during the demo.
 - Startup confirmation before real hardware can move.
 - JSONL logging and optional replay command.
+- Bright Data-backed natural commands, for example mapping `wave` to safe simple robot controls.
 
 ## Safety Warning
 
@@ -104,6 +105,26 @@ To exercise the controller without a TTY:
 python -m so101_keyboard_teleop --mode dry-run --scripted-test w,a,s,d,q,e,r,f,z,x,c,v,space
 ```
 
+Natural-language dry-run through Bright Data:
+
+```bash
+export BRIGHT_DATA_API_KEY=your_bright_data_api_key
+export BRIGHT_DATA_SERP_ZONE=serp_api1
+
+python -m so101_keyboard_teleop \
+  --mode dry-run \
+  --natural-command "wave"
+```
+
+The app sends a SERP request through Bright Data, scores the returned search context against a whitelist of built-in motions, prints the matched plan, then executes only normal key-style commands through the existing safety controller. For demos without credentials, use the built-in matcher explicitly:
+
+```bash
+python -m so101_keyboard_teleop \
+  --mode dry-run \
+  --natural-command "wave" \
+  --allow-offline-natural-command
+```
+
 ## Real Hardware
 
 Start with dry-run, then run real mode:
@@ -152,6 +173,17 @@ python -m so101_keyboard_teleop \
   --tiny-motion-test \
   --tiny-motion-joint wrist_roll \
   --tiny-motion-degrees 2 \
+  --yes-i-know-this-moves-hardware
+```
+
+Natural commands can also run on real hardware, but they still require the normal real-mode confirmation:
+
+```bash
+python -m so101_keyboard_teleop \
+  --mode real \
+  --port /dev/tty.usbmodemXXXX \
+  --robot-id hackathon_so101 \
+  --natural-command "wave" \
   --yes-i-know-this-moves-hardware
 ```
 
