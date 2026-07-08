@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "so101-keyboard-teleop"
+version = "0.1.0"
+description = "Keyboard teleoperation for the Hugging Face / LeRobot SO-101 arm."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+  "PyYAML>=6.0.1",
+]
+
+[project.optional-dependencies]
+hardware = [
+  "lerobot[feetech]>=0.6.0",
+]
+dev = [
+  "pytest>=8.0",
+]
+
+[project.scripts]
+so101-keyboard-teleop = "so101_keyboard_teleop.cli:main"
+so101-keyboard-replay = "so101_keyboard_teleop.replay:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

@@ -1,0 +1,102 @@
+# Conservative demo defaults for the SO-101 follower arm.
+# Calibrate the robot with LeRobot before using real mode.
+robot:
+  type: so101_follower
+  id: hackathon_so101
+  port: null
+  baudrate: 1000000
+  calibrate_on_connect: false
+  use_degrees: true
+  max_relative_target: 8.0
+  read_retries: 3
+  send_retries: 3
+  retry_delay_sec: 0.05
+
+control:
+  hz: 30
+  default_step_degrees: 3.0
+  fine_step_degrees: 1.0
+  coarse_step_degrees: 6.0
+  default_gripper_step: 2.0
+  speed_degs_per_sec: 75.0
+  require_real_mode_confirmation: true
+  joint_deadband: 0.05
+  gripper_deadband: 0.1
+  gripper_endpoint_margin: 2.0
+  gripper_min_send_interval_sec: 0.08
+
+joints:
+  shoulder_pan:
+    min: -120
+    max: 120
+    home: 0
+    invert: false
+  shoulder_lift:
+    min: -120
+    max: 120
+    home: 0
+    invert: false
+  elbow_flex:
+    min: -130
+    max: 130
+    home: 0
+    invert: false
+  wrist_flex:
+    min: -120
+    max: 120
+    home: 0
+    invert: false
+  wrist_roll:
+    min: -180
+    max: 180
+    home: 0
+    invert: false
+  gripper:
+    min: 0
+    max: 100
+    home: 50
+    invert: false
+
+keybindings:
+  w:
+    joint: shoulder_lift
+    direction: 1
+  s:
+    joint: shoulder_lift
+    direction: -1
+  a:
+    joint: shoulder_pan
+    direction: -1
+  d:
+    joint: shoulder_pan
+    direction: 1
+  q:
+    joint: elbow_flex
+    direction: 1
+  e:
+    joint: elbow_flex
+    direction: -1
+  r:
+    joint: wrist_flex
+    direction: 1
+  f:
+    joint: wrist_flex
+    direction: -1
+  z:
+    joint: wrist_roll
+    direction: -1
+  x:
+    joint: wrist_roll
+    direction: 1
+  c:
+    joint: gripper
+    direction: -1
+  v:
+    joint: gripper
+    direction: 1
+  o:
+    joint: gripper
+    direction: -1
+  p:
+    joint: gripper
+    direction: 1
